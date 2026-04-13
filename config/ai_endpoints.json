@@ -1,0 +1,27 @@
+{
+  "ai_domains": [
+    "api.openai.com",
+    "chat.openai.com",
+    "platform.openai.com",
+    "api.anthropic.com",
+    "console.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "ai.google.dev",
+    "api.mistral.ai",
+    "chat.mistral.ai",
+    "api.perplexity.ai",
+    "api.groq.com",
+    "console.groq.com",
+    "api.cohere.ai",
+    "dashboard.cohere.com",
+    "api-inference.huggingface.co",
+    "huggingface.co",
+    "api.together.xyz",
+    "api.deepseek.com",
+    "chat.deepseek.com",
+    "api.replicate.com",
+    "replicate.com",
+    "api.x.ai",
+    "grok.x.ai"
+  ]
+}

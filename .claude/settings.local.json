@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3.11 -m venv .venv)",
+      "Bash(.venv/bin/pip install:*)",
+      "Bash(python3 -m venv /home/kali/shadow-ai-detector/.venv)",
+      "Bash(/home/kali/shadow-ai-detector/.venv/bin/pip install:*)",
+      "Bash(.venv/bin/python3:*)",
+      "Bash(sysctl:*)",
+      "Bash(docker compose up:*)",
+      "Bash(sudo docker:*)",
+      "Bash(curl:*)",
+      "Bash(git init:*)",
+      "Bash(git remote:*)"
+    ]
+  }
+}
