@@ -1,283 +1,217 @@
-# Shadow AI Detector
+<div align="center">
+Shadow AI Detector
+Real-time network monitor that catches unauthorized AI usage in your environment
 
-Real-time network monitor that detects unsanctioned AI service usage on your infrastructure. Sniffs DNS queries and polls TCP connections against a curated list of AI endpoints, then enriches each alert with an AI-generated SOC narrative via Ollama.
+[
+[
 
-## How It Works
+</div>
 
-1. **DNS Monitor** — Sniffs UDP port 53 via Scapy and flags queries matching known AI domains (`config/ai_endpoints.json`).
-2. **TCP Monitor** — Polls `psutil` for ESTABLISHED connections to public IPs, resolves processes and reverse DNS, and deduplicates over a 5-minute window.
-3. **Ollama Enrichment** — Sends each event to a local Ollama model (cloud-routed) which produces a 2–3 sentence SOC risk narrative.
-4. **Logging** — Events are written as NDJSON to `logs/shadow_ai.log` with colored risk-level output to stderr.
-5. **Elastic Stack** — Filebeat ships the NDJSON log into Elasticsearch; Kibana provides dashboards and search.
+🔍 What is Shadow AI?
+Shadow AI is when employees use tools like ChatGPT, Gemini, Claude, or Copilot without IT approval — silently exfiltrating sensitive corporate data through AI prompts without realizing it.
 
-## Project Structure
+This project detects it in real time.
 
-```
-shadow-ai-detector/
-├── main.py                      # Entry point — starts both monitors in threads
-├── requirements.txt             # Python dependencies
-├── docker-compose.yml           # Elasticsearch 8 + Kibana + Filebeat
-├── filebeat.yml                 # Filebeat input → Elasticsearch output
-├── CLAUDE.md                    # AI assistant instructions
-├── .gitignore
-├── config/
-│   ├── .env                     # Environment variables (secrets — never commit)
-│   ├── ai_endpoints.json       # Curated list of AI service domains
-│   └── ollama_prompts.py        # System + user prompt templates
-├── src/
-│   ├── dns_monitor.py           # Scapy-based DNS sniffer
-│   ├── tcp_monitor.py           # psutil-based TCP connection poller
-│   ├── ollama_analyzer.py       # Ollama enrichment with TTL-LRU cache
-│   └── logger.py                # NDJSON file logger + colored console output
-└── logs/
-    └── shadow_ai.log            # NDJSON event log (gitignored)
-```
+📸 Screenshots
+Terminal — Live Alerts with AI-Generated Threat Narratives
+Real Detection — Triggering AI Endpoints from Kali
+Kibana — SIEM Document with threat_narrative Field
+Kibana — 57 Events Timeline
+Terminal — Multi-User Multi-Endpoint Detection (25 events)
+⚡ Features
+🌐 DNS Sniffer — Intercepts DNS queries to AI endpoints before TCP connection (requires root)
 
-## Detected AI Services
+🔌 TCP Monitor — Correlates active connections with process name, user, PID, and command line via psutil
 
-The domain list in `config/ai_endpoints.json` covers 22 endpoints across 11 providers:
+🤖 AI-Powered Narratives — Uses a local Ollama LLM to generate SOC-analyst-grade threat narratives per event
 
-| Provider | Domains |
-|----------|---------|
-| OpenAI | `api.openai.com`, `chat.openai.com`, `platform.openai.com` |
-| Anthropic | `api.anthropic.com`, `console.anthropic.com` |
-| Google | `generativelanguage.googleapis.com`, `ai.google.dev` |
-| Mistral | `api.mistral.ai`, `chat.mistral.ai` |
-| Perplexity | `api.perplexity.ai` |
-| Groq | `api.groq.com`, `console.groq.com` |
-| Cohere | `api.cohere.ai`, `dashboard.cohere.com` |
-| Hugging Face | `api-inference.huggingface.co`, `huggingface.co` |
-| Together | `api.together.xyz` |
-| DeepSeek | `api.deepseek.com`, `chat.deepseek.com` |
-| Replicate | `api.replicate.com`, `replicate.com` |
-| xAI | `api.x.ai`, `grok.x.ai` |
+📊 ELK Stack Integration — Ships all events via Filebeat → Elasticsearch → Kibana dashboard
 
-## Risk Classification
+🚨 Risk Classification — CRITICAL / HIGH / MEDIUM tiers per AI endpoint
 
-Events are automatically classified when no explicit `risk_level` is present:
+🔁 Dedup Cache — 5-minute deduplication to prevent alert fatigue
 
-| Level | Condition | Console Color |
-|-------|-----------|---------------|
-| **CRITICAL** | TCP connection with no identified process | Red |
-| **HIGH** | TCP connection with a known process | Yellow |
-| **MEDIUM** | DNS query (default) | Blue |
+🏗️ Architecture
+text
+┌─────────────────────────────────────────────────────────┐
+│                     NETWORK LAYER                        │
+│   DNS Query (UDP/53)        TCP Connection (ESTABLISHED) │
+└────────────┬───────────────────────────┬────────────────┘
+             │                           │
+      dns_monitor.py              tcp_monitor.py
+      (Scapy sniffer)         (psutil + reverse DNS)
+             │                           │
+             └────────────┬──────────────┘
+                          │ emit_event()
+                   ollama_analyzer.py
+                  (LLM threat narrative)
+                          │
+                    logger.py
+                  (NDJSON → logs/)
+                          │
+                       Filebeat
+                          │
+                    Elasticsearch
+                          │
+                       Kibana
+                  (Discover + Alerts)
+                  
+🎯 Detected Endpoints
+Provider	Endpoint	Risk Level
+OpenAI	api.openai.com	🔴 CRITICAL
+Anthropic	api.anthropic.com	🔴 CRITICAL
+Google Gemini	generativelanguage.googleapis.com	🔴 CRITICAL
+DeepSeek	api.deepseek.com	🔴 CRITICAL
+xAI Grok	api.x.ai	🔴 CRITICAL
+Mistral	api.mistral.ai	🟡 HIGH
+Perplexity	api.perplexity.ai	🟡 HIGH
+Groq	api.groq.com	🟡 HIGH
+Hugging Face	huggingface.co	🟠 MEDIUM
+Cohere	api.cohere.ai	🟠 MEDIUM
+Together AI	api.together.xyz	🟠 MEDIUM
+Replicate	api.replicate.com	🟠 MEDIUM
+🚀 Quick Start
+Prerequisites
+Kali Linux (or any Debian-based distro)
 
-## Key Code
+Python 3.11+
 
-### Event pipeline (`main.py`)
+Docker + Docker Compose
 
-Every detected event flows through enrichment then logging:
+Ollama (with ollama signin for cloud models, or any local model)
 
-```python
-def handle_event(event):
-    """Pipeline: enrich with Ollama, then log."""
-    enrich_event(event)
-    log_event(event)
-```
-
-### DNS detection (`src/dns_monitor.py`)
-
-Suffix-matching against the AI domain list so subdomains like `oai-proxy.openai.com` are caught:
-
-```python
-def _suffix_match(qname, ai_domains):
-    """Return the matching AI domain if qname ends with it, else None."""
-    for domain in ai_domains:
-        if qname == domain or qname.endswith("." + domain):
-            return domain
-    return None
-```
-
-### TCP deduplication (`src/tcp_monitor.py`)
-
-5-minute dedup window prevents alert fatigue from persistent connections:
-
-```python
-def _should_emit(self, key, now):
-    if key in self._dedup and self._dedup[key] > now:
-        return False
-    self._dedup[key] = now + self.dedup_ttl
-    return True
-```
-
-### Ollama enrichment (`src/ollama_analyzer.py`)
-
-TTL-LRU cache avoids redundant LLM calls for identical endpoint + user + process tuples:
-
-```python
-def enrich_event(event):
-    """Add threat_narrative to event via Ollama, using TTL-LRU cache."""
-    now = time.time()
-    key = _cache_key(event)
-
-    cached = _cache.get(key, now)
-    if cached is not None:
-        event["threat_narrative"] = cached
-        return event
-
-    try:
-        response = _client.chat(
-            model=OLLAMA_MODEL,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": _build_user_prompt(event)},
-            ],
-        )
-        narrative = response["message"]["content"].strip()
-    except KeyError as exc:
-        logger.error("Ollama response missing expected key %s: %r", exc, response)
-        narrative = "Analysis unavailable — Ollama response malformed."
-    except Exception as exc:
-        logger.error("Ollama enrichment failed: %s", exc)
-        narrative = "Analysis unavailable — Ollama call failed."
-
-    _cache.put(key, narrative, now)
-    event["threat_narrative"] = narrative
-    return event
-```
-
-### SOC prompt template (`config/ollama_prompts.py`)
-
-```python
-SYSTEM_PROMPT = (
-    "You are a SOC analyst triaging shadow-AI alerts. "
-    "Given a network event showing a host connecting to a known AI service, "
-    "produce a concise 2-3 sentence risk narrative. Cover: what the AI service is, "
-    "whether the process is expected, and the likely business risk (data exfiltration, "
-    "unvetted model output, compliance violation). "
-    "Do not suggest remediation — only assess risk."
-)
-```
-
-## Installation
-
-### Prerequisites
-
-- Python 3.11+
-- [Ollama](https://ollama.com) signed in via `ollama signin` (cloud routing enabled)
-- Docker & Docker Compose (for the Elastic Stack)
-- Root/sudo access (required for Scapy packet capture)
-
-### 1. Clone and set up Python
-
-```bash
+1 — Clone & Install
+bash
 git clone https://github.com/xplpex/Shadow-AI-Detect.git
-cd shadow-ai-detector
+cd Shadow-AI-Detect
+
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-Dependencies pulled from `requirements.txt`:
-
-| Package | Minimum Version | Purpose |
-|---------|----------------|---------|
-| `scapy` | 2.5.0 | Raw packet capture for DNS sniffing |
-| `psutil` | 5.9.0 | Process-aware TCP connection polling |
-| `ollama` | 0.4.0 | Ollama SDK for LLM enrichment |
-| `python-dotenv` | 1.0.0 | `.env` file loading |
-
-### 2. Configure
-
-Copy the example env and fill in real values:
-
-```bash
-cp config/.env config/.env    # then edit with your settings
-```
-
-Key variables in `config/.env`:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `OLLAMA_HOST` | `http://localhost:11434` | Ollama API endpoint |
-| `OLLAMA_MODEL` | `glm-5.1:cloud` | Model for narrative generation |
-| `LOG_FILE` | `logs/shadow_ai.log` | NDJSON output path |
-| `DNS_INTERFACE` | `eth0` | Network interface for DNS capture |
-| `ES_HOST` | `http://localhost:9200` | Elasticsearch host |
-| `KIBANA_HOST` | `http://localhost:5601` | Kibana host |
-
-### 3. Start the Elastic Stack
-
-```bash
+2 — Configure
+bash
+cp config/.env.example config/.env
+nano config/.env
+text
+OLLAMA_HOST=http://localhost:11434
+OLLAMA_MODEL=llama3.2:3b
+AGENT_HOSTNAME=your-hostname
+LOG_FILE=logs/shadow_ai.log
+POLL_INTERVAL=30
+3 — Start ELK Stack
+bash
 docker compose up -d
-```
-
-This launches Elasticsearch (9200), Kibana (5601), and Filebeat. Filebeat reads `logs/shadow_ai.log` and ships it to Elasticsearch.
-
-### 4. Run the detector
-
-```bash
-# Full mode (DNS + TCP) — requires root for packet capture
+sleep 45
+curl http://localhost:9200
+4 — Run the Detector
+bash
+# Full mode (DNS + TCP) — requires root
 sudo .venv/bin/python3 main.py
 
-# TCP only — no root needed
+# TCP only — no root required
 python3 src/tcp_monitor.py
+5 — Open Kibana
+text
+http://localhost:5601
+Analytics → Discover → Create Data View → shadow-ai-* → @timestamp
+
+## 📸 Expected Results
+
+Once running, here is what you should see across the terminal and Kibana:
+
+### 1 — Terminal: Live HIGH/CRITICAL Alerts with AI Threat Narratives
+> The detector fires alerts in real time with AI-generated SOC narratives per event.
+
+![Terminal showing HIGH and CRITICAL alerts with Ollama-generated threat narratives](warnings.PNG)
+
+---
+
+### 2 — Terminal: Triggering Detections Manually
+> Using `curl` against OpenAI, Anthropic, and Gemini APIs from Kali — all caught instantly.
+
+![curl commands hitting OpenAI, Anthropic and Gemini APIs being detected in terminal](tentativa.PNG)
+
+---
+
+### 3 — Kibana: SIEM Document with `threat_narrative` Field
+> Each event is enriched with `matched_ai_endpoint`, `risk_level`, `process_user`, and a full AI narrative.
+
+![Kibana Discover document detail showing risk_level CRITICAL, matched_ai_endpoint and threat_narrative field](ElasticCriticallama.PNG)
+
+---
+
+### 4 — Kibana: Events Timeline (57 captured events)
+> The Discover view shows the full event timeline across all detected AI endpoint connections.
+
+![Kibana Discover showing 57 events timeline across multiple AI endpoints on April 13 2026](Elastic%20Eventos.PNG)
+
+---
+
+### 5 — Terminal: Multi-User Multi-Endpoint Detection (25 events)
+> Detection working across multiple users (`gabriel`, `root`, `developer`, `kali`), processes, and AI providers simultaneously.
+
+![Terminal showing 25 events with CRITICAL HIGH MEDIUM across DeepSeek, Anthropic, Mistral, HuggingFace and more](Eventos%20e%20logs.PNG)
+
+---
+
+## 📸 Sample Detection Output
+
+```text
+[CRITICAL] 2026-04-13T06:15:05Z TCP api.openai.com (kali-lab) proc=python3 user=gabriel
+  A python3 process on the kali-lab host was observed connecting to an external AI
+  service, which is highly unexpected for an offensive security machine utilizing
+  automated scripting. This behavior poses a severe risk of sensitive data exfiltration,
+  as proprietary code or internal vulnerability data could be piped directly to an
+  unmonitored third-party model.
 ```
+  
+🗂️ Project Structure
+text
+shadow-ai-detector/
+├── main.py
+├── src/
+│   ├── dns_monitor.py
+│   ├── tcp_monitor.py
+│   ├── ollama_analyzer.py
+│   └── logger.py
+├── config/
+│   ├── .env
+│   ├── ai_endpoints.json
+│   └── ollama_prompts.py
+├── logs/
+│   └── shadow_ai.log
+├── docker-compose.yml
+├── filebeat.yml
+└── requirements.txt
 
-### 5. View events
+🛡️ Blue Team Use Cases
+SOC Monitoring — Continuous detection of Shadow AI usage across endpoints
 
-```bash
-# Live NDJSON log
-tail -f logs/shadow_ai.log | python3 -m json.tool
+DLP Complement — Catches AI-based exfiltration that bypasses traditional DLP
 
-# Kibana dashboard
-open http://localhost:5601
-```
+Incident Response — Correlates AI usage with users, processes, and timelines
 
-## Sample Output
+Compliance — Evidence collection for NIST AI RMF, ISO 27001, GDPR audits
 
-Console (stderr) shows color-coded risk lines with narratives:
+Threat Hunting — Baseline normal AI usage and hunt for anomalies
 
-```
-[HIGH] 2026-04-13T14:22:01.483721+00:00 TCP 104.18.6.192:443 (api.openai.com) proc=python3.11 user=kali
-  Connection to OpenAI's API from a python3.11 process under user kali. This suggests programmatic use of the OpenAI API, potentially sending proprietary data or code to an external model. High risk of data exfiltration or unvetted model output entering internal workflows.
+🗺️ Roadmap
+ Windows agent (WinPcap / Npcap)
 
-[MEDIUM] 2026-04-13T14:22:03.119284+00:00 DNS query to chat.openai.com (matched: api.openai.com)
-  DNS resolution for OpenAI's chat interface from an internal host. No process context is available, making it difficult to determine intent. Moderate risk of unsanctioned employee use of ChatGPT.
-```
+ Microsoft Sentinel integration via Log Ingestion API
 
-NDJSON written to the log file:
+ Authorized AI whitelist
 
-```json
-{"type":"tcp_connection","timestamp":1744549321.48,"remote_ip":"104.18.6.192","remote_port":443,"hostname":"api.openai.com","pid":8421,"process_name":"python3.11","username":"kali","exe":"/usr/bin/python3.11","cmdline":"python3.11 my_script.py","TimeGenerated":"2026-04-13T14:22:01.483721+00:00","risk_level":"HIGH","threat_narrative":"Connection to OpenAI's API..."}
-```
+ Slack / Teams webhook alerts
 
-## Architecture
+ Pre-built Kibana dashboard JSON export
 
-```
-  Network Traffic                System State
-       |                              |
-  ┌────▼─────┐               ┌───────▼───────┐
-  │   Scapy   │               │    psutil     │
-  │ DNS sniff │               │  TCP polling  │
-  └────┬──────┘               └───────┬──────┘
-       │                              │
-       └──────────┬───────────────────┘
-                  │ event dict
-           ┌──────▼──────┐
-           │   Ollama    │
-           │ Enrichment  │  TTL-LRU cache
-           └──────┬──────┘
-                  │ event + threat_narrative
-           ┌──────▼──────┐
-           │   Logger    │
-           │  NDJSON +   │
-           │  console    │
-           └──────┬──────┘
-                  │
-          ┌───────▼───────┐
-          │   Filebeat    │
-          └───────┬───────┘
-                  │
-          ┌───────▼───────┐
-          │Elasticsearch 8│
-          └───────┬───────┘
-                  │
-          ┌───────▼───────┐
-          │    Kibana     │
-          └───────────────┘
-```
+ Docker image for agent deployment
 
-## License
+⚠️ Disclaimer
+This tool is intended for authorized security monitoring only. Use exclusively on networks and systems you own or have explicit written permission to monitor.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+👤 Author
+Gabriel Magela Reis — SOC Analyst | Blue Team | AppSec
+
+[
