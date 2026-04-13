@@ -1,38 +1,42 @@
 <div align="center">
-Shadow AI Detector
-Real-time network monitor that catches unauthorized AI usage in your environment
 
-[
-[
+# Shadow AI Detector
+
+**Real-time network monitor that catches unauthorized AI usage in your environment**
+
+[![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white)](https://python.org)
+[![Elastic](https://img.shields.io/badge/ELK-8.13-005571?logo=elastic&logoColor=white)](https://elastic.co)
+[![Ollama](https://img.shields.io/badge/Ollama-Local_LLM-black?logo=ollama)](https://ollama.com)
+[![Kali Linux](https://img.shields.io/badge/Kali_Linux-Tested-557C94?logo=kalilinux&logoColor=white)](https://kali.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 
 </div>
 
-🔍 What is Shadow AI?
-Shadow AI is when employees use tools like ChatGPT, Gemini, Claude, or Copilot without IT approval — silently exfiltrating sensitive corporate data through AI prompts without realizing it.
+---
+
+## What is Shadow AI?
+
+**Shadow AI** is when employees use tools like ChatGPT, Gemini, Claude, or Copilot **without IT approval** — silently exfiltrating sensitive corporate data through AI prompts without realizing it.
 
 This project detects it in real time.
 
-📸 Screenshots
-Terminal — Live Alerts with AI-Generated Threat Narratives
-Real Detection — Triggering AI Endpoints from Kali
-Kibana — SIEM Document with threat_narrative Field
-Kibana — 57 Events Timeline
-Terminal — Multi-User Multi-Endpoint Detection (25 events)
-⚡ Features
-🌐 DNS Sniffer — Intercepts DNS queries to AI endpoints before TCP connection (requires root)
+---
 
-🔌 TCP Monitor — Correlates active connections with process name, user, PID, and command line via psutil
+## ⚡ Features
 
-🤖 AI-Powered Narratives — Uses a local Ollama LLM to generate SOC-analyst-grade threat narratives per event
+- 🌐 **DNS Sniffer** — Intercepts DNS queries to AI endpoints before TCP connection (requires root)
+- 🔌 **TCP Monitor** — Correlates active connections with process name, user, PID, and command line via `psutil`
+- 🤖 **AI-Powered Narratives** — Uses a local Ollama LLM to generate SOC-analyst-grade threat narratives per event
+- 📊 **ELK Stack Integration** — Ships all events via Filebeat → Elasticsearch → Kibana dashboard
+- 🚨 **Risk Classification** — CRITICAL / HIGH / MEDIUM tiers per AI endpoint
+- 🔁 **Dedup Cache** — 5-minute deduplication to prevent alert fatigue
 
-📊 ELK Stack Integration — Ships all events via Filebeat → Elasticsearch → Kibana dashboard
+---
 
-🚨 Risk Classification — CRITICAL / HIGH / MEDIUM tiers per AI endpoint
+## Architecture
 
-🔁 Dedup Cache — 5-minute deduplication to prevent alert fatigue
-
-🏗️ Architecture
-text
+```
 ┌─────────────────────────────────────────────────────────┐
 │                     NETWORK LAYER                        │
 │   DNS Query (UDP/53)        TCP Connection (ESTABLISHED) │
@@ -55,65 +59,91 @@ text
                           │
                        Kibana
                   (Discover + Alerts)
-                  
-🎯 Detected Endpoints
-Provider	Endpoint	Risk Level
-OpenAI	api.openai.com	🔴 CRITICAL
-Anthropic	api.anthropic.com	🔴 CRITICAL
-Google Gemini	generativelanguage.googleapis.com	🔴 CRITICAL
-DeepSeek	api.deepseek.com	🔴 CRITICAL
-xAI Grok	api.x.ai	🔴 CRITICAL
-Mistral	api.mistral.ai	🟡 HIGH
-Perplexity	api.perplexity.ai	🟡 HIGH
-Groq	api.groq.com	🟡 HIGH
-Hugging Face	huggingface.co	🟠 MEDIUM
-Cohere	api.cohere.ai	🟠 MEDIUM
-Together AI	api.together.xyz	🟠 MEDIUM
-Replicate	api.replicate.com	🟠 MEDIUM
-🚀 Quick Start
-Prerequisites
-Kali Linux (or any Debian-based distro)
+```
 
-Python 3.11+
+---
 
-Docker + Docker Compose
+## Detected Endpoints
 
-Ollama (with ollama signin for cloud models, or any local model)
+| Provider | Endpoint | Risk Level |
+|---|---|---|
+| OpenAI | `api.openai.com` | 🔴 CRITICAL |
+| Anthropic | `api.anthropic.com` | 🔴 CRITICAL |
+| Google Gemini | `generativelanguage.googleapis.com` | 🔴 CRITICAL |
+| DeepSeek | `api.deepseek.com` | 🔴 CRITICAL |
+| xAI Grok | `api.x.ai` | 🔴 CRITICAL |
+| Mistral | `api.mistral.ai` | 🟡 HIGH |
+| Perplexity | `api.perplexity.ai` | 🟡 HIGH |
+| Groq | `api.groq.com` | 🟡 HIGH |
+| Hugging Face | `huggingface.co` | 🟠 MEDIUM |
+| Cohere | `api.cohere.ai` | 🟠 MEDIUM |
+| Together AI | `api.together.xyz` | 🟠 MEDIUM |
+| Replicate | `api.replicate.com` | 🟠 MEDIUM |
 
-1 — Clone & Install
-bash
+---
+
+## Quick Start
+
+### Prerequisites
+
+- Kali Linux (or any Debian-based distro)
+- Python 3.11+
+- Docker + Docker Compose
+- Ollama (with `ollama signin` for cloud models, or any local model)
+
+### 1 — Clone & Install
+
+```bash
 git clone https://github.com/xplpex/Shadow-AI-Detect.git
 cd Shadow-AI-Detect
 
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-2 — Configure
-bash
+```
+
+### 2 — Configure
+
+```bash
 cp config/.env.example config/.env
 nano config/.env
-text
+```
+
+```dotenv
 OLLAMA_HOST=http://localhost:11434
 OLLAMA_MODEL=llama3.2:3b
 AGENT_HOSTNAME=your-hostname
 LOG_FILE=logs/shadow_ai.log
 POLL_INTERVAL=30
-3 — Start ELK Stack
-bash
+```
+
+### 3 — Start ELK Stack
+
+```bash
 docker compose up -d
 sleep 45
 curl http://localhost:9200
-4 — Run the Detector
-bash
+```
+
+### 4 — Run the Detector
+
+```bash
 # Full mode (DNS + TCP) — requires root
 sudo .venv/bin/python3 main.py
 
 # TCP only — no root required
 python3 src/tcp_monitor.py
-5 — Open Kibana
-text
+```
+
+### 5 — Open Kibana
+
+```
 http://localhost:5601
-Analytics → Discover → Create Data View → shadow-ai-* → @timestamp
+```
+
+Analytics → Discover → Create Data View → `shadow-ai-*` → `@timestamp`
+
+---
 
 ## 📸 Expected Results
 
@@ -154,9 +184,9 @@ Once running, here is what you should see across the terminal and Kibana:
 
 ---
 
-## 📸 Sample Detection Output
+## 📸 Sample Output
 
-```text
+```
 [CRITICAL] 2026-04-13T06:15:05Z TCP api.openai.com (kali-lab) proc=python3 user=gabriel
   A python3 process on the kali-lab host was observed connecting to an external AI
   service, which is highly unexpected for an offensive security machine utilizing
@@ -164,9 +194,12 @@ Once running, here is what you should see across the terminal and Kibana:
   as proprietary code or internal vulnerability data could be piped directly to an
   unmonitored third-party model.
 ```
-  
-🗂️ Project Structure
-text
+
+---
+
+## 🗂️ Project Structure
+
+```
 shadow-ai-detector/
 ├── main.py
 ├── src/
@@ -183,35 +216,32 @@ shadow-ai-detector/
 ├── docker-compose.yml
 ├── filebeat.yml
 └── requirements.txt
+```
 
-🛡️ Blue Team Use Cases
-SOC Monitoring — Continuous detection of Shadow AI usage across endpoints
+---
 
-DLP Complement — Catches AI-based exfiltration that bypasses traditional DLP
+## 🛡️ Blue Team Use Cases
 
-Incident Response — Correlates AI usage with users, processes, and timelines
+- **SOC Monitoring** — Continuous detection of Shadow AI usage across endpoints
+- **DLP Complement** — Catches AI-based exfiltration that bypasses traditional DLP
+- **Incident Response** — Correlates AI usage with users, processes, and timelines
+- **Compliance** — Evidence collection for NIST AI RMF, ISO 27001, GDPR audits
+- **Threat Hunting** — Baseline normal AI usage and hunt for anomalies
 
-Compliance — Evidence collection for NIST AI RMF, ISO 27001, GDPR audits
+---
 
-Threat Hunting — Baseline normal AI usage and hunt for anomalies
+## ⚠️ Disclaimer
 
-🗺️ Roadmap
- Windows agent (WinPcap / Npcap)
+This tool is intended for **authorized security monitoring only**. Use exclusively on networks and systems you own or have explicit written permission to monitor.
 
- Microsoft Sentinel integration via Log Ingestion API
+---
 
- Authorized AI whitelist
+## 👤 Author
 
- Slack / Teams webhook alerts
+**Gabriel Magela Reis** — Security Analyst
 
- Pre-built Kibana dashboard JSON export
+---
 
- Docker image for agent deployment
-
-⚠️ Disclaimer
-This tool is intended for authorized security monitoring only. Use exclusively on networks and systems you own or have explicit written permission to monitor.
-
-👤 Author
-Gabriel Magela Reis — SOC Analyst | Blue Team | AppSec
-
-[
+<div align="center">
+Thank you for reading till here. 🎯
+</div>
